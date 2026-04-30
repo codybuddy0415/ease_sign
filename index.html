@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>SignBridge — Sign Language Recognition</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;700;900&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --bg: #0a0e0f;
+  --surface: #111618;
+  --surface2: #181f22;
+  --border: #1f2d32;
+  --accent: #00ffc8;
+  --accent2: #ff6b35;
+  --accent3: #ffd60a;
+  --text: #e8f5f0;
+  --text2: #5a7a72;
+  --text3: #2a4040;
+  --green: #00ff88;
+  --red: #ff3355;
+  --font-head: 'Unbounded', sans-serif;
+  --font-body: 'DM Sans', sans-serif;
+}
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font-body);overflow-x:hidden}
+
+/* BG */
+body::before{
+  content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(ellipse 80% 50% at 10% 10%, rgba(0,255,200,0.04) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 60% at 90% 90%, rgba(255,107,53,0.03) 0%, transparent 60%);
+}
+.grid-bg{
+  position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:linear-gradient(rgba(0,255,200,0.02) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(0,255,200,0.02) 1px,transparent 1px);
+  background-size:48px 48px;
+}
+
+/* HEADER */
+header{
+  position:relative;z-index:10;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 24px;
+  border-bottom:1px solid var(--border);
+  background:rgba(10,14,15,0.9);
+  backdrop-filter:blur(16px);
+}
+.logo{display:flex;align-items:center;gap:10px}
+.logo-mark{
+  width:32px;height:32px;border:2px solid var(--accent);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--font-head);font-size:11px;color:var(--accent);
+  animation:logo-pulse 3s ease-in-out infinite;
+}
+@keyframes logo-pulse{0%,100%{box-shadow:0 0 0 0 rgba(0,255,200,0.3)}50%{box-shadow:0 0 0 8px rgba(0,255,200,0)}}
+.logo-text{font-family:var(--font-head);font-size:15px;font-weight:700;letter-spacing:0.05em}
+.logo-text span{color:var(--accent)}
+
+.header-right{display:flex;align-items:center;gap:16px}
+
+/* Language toggle */
+.lang-toggle{
+  display:flex;background:var(--surface2);border:1px solid var(--border);overflow:hidden;
+}
+.lang-btn{
+  padding:6px 14px;font-family:var(--font-head);font-size:9px;letter-spacing:0.1em;
+  background:transparent;border:none;color:var(--text2);cursor:pointer;
+  transition:all 0.2s;text-transform:uppercase;
+}
+.lang-btn.active{background:var(--accent);color:#000;font-weight:700}
+
+.status-pill{
+  display:flex;align-items:center;gap:6px;
+  padding:5px 12px;background:var(--surface2);border:1px solid var(--border);
+  font-size:10px;letter-spacing:0.1em;color:var(--text2);text-transform:uppercase;
+}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--text3);transition:all 0.4s}
+.dot.on{background:var(--green);box-shadow:0 0 8px var(--green);animation:blink 2s infinite}
+.dot.err{background:var(--red);box-shadow:0 0 8px var(--red)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+
+/* LAYOUT */
+.layout{
+  position:relative;z-index:5;
+  display:grid;grid-template-columns:1fr 380px;
+  height:calc(100vh - 57px);overflow:hidden;
+}
+
+/* CAMERA SIDE */
+.cam-side{
+  display:flex;flex-direction:column;gap:0;
+  border-right:1px solid var(--border);overflow:hidden;
+}
+
+.cam-wrap{
+  position:relative;flex:1;min-height:0;background:#000;overflow:hidden;
+}
+video,canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+canvas{z-index:2}
+
+/* Scanning line */
+.scan-line{
+  position:absolute;top:0;left:0;right:0;height:2px;z-index:3;
+  background:linear-gradient(90deg,transparent,var(--accent),transparent);
+  animation:scan 3s linear infinite;opacity:0;pointer-events:none;
+}
+.scan-line.active{opacity:1}
+@keyframes scan{0%{top:0}100%{top:100%}}
+
+/* Corner brackets */
+.cam-wrap::before,.cam-wrap::after{
+  content:'';position:absolute;z-index:4;pointer-events:none;
+  width:20px;height:20px;
+}
+.cam-wrap::before{top:10px;left:10px;border-top:2px solid var(--accent);border-left:2px solid var(--accent)}
+.cam-wrap::after{bottom:10px;right:10px;border-bottom:2px solid var(--accent);border-right:2px solid var(--accent)}
+.corner-tr,.corner-bl{position:absolute;z-index:4;pointer-events:none;width:20px;height:20px}
+.corner-tr{top:10px;right:10px;border-top:2px solid var(--accent);border-right:2px solid var(--accent)}
+.corner-bl{bottom:10px;left:10px;border-bottom:2px solid var(--accent);border-left:2px solid var(--accent)}
+
+/* Offline overlay */
+.offline{
+  position:absolute;inset:0;z-index:10;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+  background:rgba(10,14,15,0.95);color:var(--text2);
+  font-size:13px;letter-spacing:0.06em;text-align:center;
+}
+.offline.hidden{display:none}
+.offline-icon{font-size:40px;color:var(--text3);margin-bottom:4px}
+.btn-access{
+  padding:10px 24px;background:transparent;border:1px solid var(--accent);
+  color:var(--accent);font-family:var(--font-head);font-size:10px;
+  letter-spacing:0.1em;cursor:pointer;text-transform:uppercase;
+  transition:background 0.2s;margin-top:6px;
+}
+.btn-access:hover{background:rgba(0,255,200,0.08)}
+
+/* Controls bar */
+.cam-controls{
+  display:flex;gap:0;border-top:1px solid var(--border);
+  background:var(--surface);flex-shrink:0;
+}
+.ctrl{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:4px;padding:12px 8px;background:transparent;border:none;border-right:1px solid var(--border);
+  color:var(--text2);cursor:pointer;font-family:var(--font-body);font-size:9px;
+  letter-spacing:0.1em;text-transform:uppercase;transition:all 0.18s;
+}
+.ctrl:last-child{border-right:none}
+.ctrl:hover{background:rgba(0,255,200,0.05);color:var(--accent)}
+.ctrl-icon{font-size:16px}
+.ctrl.danger:hover{color:var(--red)}
+.ctrl.speak-active{color:var(--accent3)}
+
+/* OUTPUT SIDE */
+.out-side{
+  display:flex;flex-direction:column;gap:0;
+  background:var(--surface);overflow-y:auto;
+  scrollbar-width:thin;scrollbar-color:var(--border) transparent;
+}
+
+/* Detection hero */
+.detection-hero{
+  padding:20px;border-bottom:1px solid var(--border);
+  display:flex;flex-direction:column;align-items:center;gap:10px;
+  min-height:180px;justify-content:center;
+  background:var(--bg);
+}
+.det-badge{
+  font-family:var(--font-head);font-size:8px;letter-spacing:0.2em;
+  padding:3px 10px;border:1px solid var(--border);color:var(--text3);
+  text-transform:uppercase;transition:all 0.3s;
+}
+.det-badge.asl{border-color:var(--accent);color:var(--accent)}
+.det-badge.gesture{border-color:var(--accent2);color:var(--accent2)}
+.det-badge.pose{border-color:var(--green);color:var(--green)}
+
+.det-value{
+  font-family:var(--font-head);font-size:64px;font-weight:900;
+  color:var(--text);line-height:1;letter-spacing:-0.02em;
+  min-height:72px;display:flex;align-items:center;
+  transition:transform 0.15s cubic-bezier(0.34,1.56,0.64,1);
+  text-align:center;
+}
+.det-value.pop{transform:scale(1.2);color:var(--accent)}
+
+.conf-row{width:100%;display:flex;align-items:center;gap:8px}
+.conf-track{flex:1;height:2px;background:var(--border);overflow:hidden}
+.conf-fill{height:100%;background:var(--accent);width:0;transition:width 0.3s}
+.conf-num{font-size:10px;color:var(--text2);min-width:32px;text-align:right}
+
+.det-translation{
+  font-size:12px;color:var(--text2);letter-spacing:0.06em;
+  font-style:italic;min-height:18px;text-align:center;
+}
+
+/* Sentence */
+.sentence-block{padding:16px;border-bottom:1px solid var(--border)}
+.block-label{
+  font-family:var(--font-head);font-size:8px;letter-spacing:0.2em;
+  color:var(--text3);text-transform:uppercase;margin-bottom:10px;
+}
+.sentence-text{
+  font-family:var(--font-head);font-size:18px;font-weight:700;
+  color:var(--text);min-height:32px;word-break:break-word;
+  line-height:1.4;
+}
+.cursor{display:inline-block;color:var(--accent);animation:cur 1s step-end infinite}
+@keyframes cur{0%,100%{opacity:1}50%{opacity:0}}
+.sentence-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.pill{
+  padding:4px 12px;background:transparent;border:1px solid var(--border);
+  color:var(--text2);font-family:var(--font-body);font-size:10px;
+  letter-spacing:0.06em;cursor:pointer;border-radius:20px;
+  text-transform:uppercase;transition:all 0.18s;
+}
+.pill:hover{border-color:var(--accent);color:var(--accent)}
+.pill.on{border-color:var(--green);color:var(--green)}
+
+/* History */
+.history-block{padding:16px;border-bottom:1px solid var(--border);flex:1}
+.history-list{display:flex;flex-direction:column;gap:4px;max-height:160px;overflow-y:auto;margin-top:8px;
+  scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.h-item{
+  display:flex;align-items:center;gap:8px;padding:5px 8px;
+  background:var(--bg);font-size:10px;border-left:2px solid var(--border);
+  animation:slide 0.2s ease;
+}
+@keyframes slide{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+.h-item.asl{border-color:var(--accent)}
+.h-item.gesture{border-color:var(--accent2)}
+.h-item.pose{border-color:var(--green)}
+.h-time{color:var(--text3);font-size:9px;min-width:50px}
+.h-type{
+  font-size:8px;letter-spacing:0.1em;text-transform:uppercase;
+  padding:1px 5px;border:1px solid;min-width:44px;text-align:center;
+}
+.h-item.asl .h-type{color:var(--accent);border-color:var(--accent)}
+.h-item.gesture .h-type{color:var(--accent2);border-color:var(--accent2)}
+.h-item.pose .h-type{color:var(--green);border-color:var(--green)}
+.h-val{color:var(--text);font-weight:700;flex:1;font-family:var(--font-head);font-size:10px}
+.h-fil{color:var(--text3);font-size:9px;font-style:italic}
+
+/* Guide */
+.guide-block{padding:16px}
+.guide-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.g-item{
+  display:flex;flex-direction:column;align-items:center;gap:3px;
+  padding:8px 4px;background:var(--bg);border:1px solid var(--border);
+  font-size:8px;letter-spacing:0.06em;text-transform:uppercase;
+  color:var(--text2);text-align:center;transition:border-color 0.18s;cursor:default;
+}
+.g-item:hover{border-color:var(--border);color:var(--text)}
+.g-sign{font-size:20px}
+.g-fil{font-size:7px;color:var(--text3);letter-spacing:0.04em}
+
+/* Voice toast */
+.toast{
+  position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(16px);
+  z-index:100;display:flex;align-items:center;gap:10px;
+  padding:10px 20px;background:rgba(0,255,200,0.08);border:1px solid var(--accent);
+  backdrop-filter:blur(12px);font-family:var(--font-head);font-size:11px;
+  letter-spacing:0.12em;text-transform:uppercase;color:var(--accent);
+  opacity:0;pointer-events:none;transition:opacity 0.3s,transform 0.3s;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast-spin{animation:spin 1s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Scrollbar */
+::-webkit-scrollbar{width:3px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border)}
+
+/* Mobile */
+@media(max-width:820px){
+  .layout{grid-template-columns:1fr;grid-template-rows:55vw 1fr;height:auto;overflow:auto}
+  .cam-side{height:55vw;min-height:250px}
+  .out-side{height:auto}
+  .guide-grid{grid-template-columns:repeat(4,1fr)}
+}
+</style>
+</head>
+<body>
+<div class="grid-bg"></div>
+
+<header>
+  <div class="logo">
+    <div class="logo-mark">SB</div>
+    <div class="logo-text">Sign<span>Bridge</span></div>
+  </div>
+  <div class="header-right">
+    <div class="lang-toggle">
+      <button class="lang-btn active" id="btnEN" onclick="setLang('en')">EN</button>
+      <button class="lang-btn" id="btnFIL" onclick="setLang('fil')">FIL</button>
+    </div>
+    <div class="status-pill">
+      <div class="dot" id="dot"></div>
+      <span id="statusTxt">Loading…</span>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <!-- CAMERA -->
+  <div class="cam-side">
+    <div class="cam-wrap" id="camWrap">
+      <video id="video" autoplay muted playsinline></video>
+      <canvas id="canvas"></canvas>
+      <div class="scan-line" id="scanLine"></div>
+      <div class="corner-tr"></div>
+      <div class="corner-bl"></div>
+      <div class="offline" id="offline">
+        <div class="offline-icon">⊘</div>
+        <p id="offlineMsg">Camera access required</p>
+        <button class="btn-access" id="btnAccess">Grant Access</button>
+      </div>
+    </div>
+    <div class="cam-controls">
+      <button class="ctrl" id="btnToggle" onclick="toggleDetection()">
+        <span class="ctrl-icon">■</span>
+        <span id="toggleLabel">STOP</span>
+      </button>
+      <button class="ctrl" onclick="clearSentence()">
+        <span class="ctrl-icon">⌫</span>
+        <span id="lblClear">CLEAR</span>
+      </button>
+      <button class="ctrl" onclick="addSpace()">
+        <span class="ctrl-icon">␣</span>
+        <span id="lblSpace">SPACE</span>
+      </button>
+      <button class="ctrl" id="btnSpeak" onclick="speakNow()">
+        <span class="ctrl-icon">▶</span>
+        <span id="lblSpeak">SPEAK</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- OUTPUT -->
+  <div class="out-side">
+    <!-- Detection hero -->
+    <div class="detection-hero">
+      <div class="det-badge" id="detBadge">—</div>
+      <div class="det-value" id="detValue">·</div>
+      <div class="conf-row">
+        <div class="conf-track"><div class="conf-fill" id="confFill"></div></div>
+        <span class="conf-num" id="confNum">0%</span>
+      </div>
+      <div class="det-translation" id="detTranslation"></div>
+    </div>
+
+    <!-- Sentence -->
+    <div class="sentence-block">
+      <div class="block-label" id="lblSentence">SENTENCE</div>
+      <div class="sentence-text" id="sentenceEl"><span class="cursor">_</span></div>
+      <div class="sentence-actions">
+        <button class="pill" onclick="backspace()" id="lblBackspace">⌫ Backspace</button>
+        <button class="pill on" id="btnAutoSpeak" onclick="toggleAutoSpeak()">Voice: ON</button>
+      </div>
+    </div>
+
+    <!-- History -->
+    <div class="history-block">
+      <div class="block-label" id="lblLog">DETECTION LOG</div>
+      <ul class="history-list" id="histList"></ul>
+    </div>
+
+    <!-- Guide -->
+    <div class="guide-block">
+      <div class="block-label" id="lblGuide">GESTURE GUIDE</div>
+      <div class="guide-grid" id="guideGrid"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">
+  <span class="toast-spin">◎</span>
+  <span id="toastTxt"></span>
+</div>
+
+<!-- MediaPipe JS CDN -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.js" crossorigin="anonymous"></script>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// TRANSLATIONS
+// ═══════════════════════════════════════════════════════
+const T = {
+  en: {
+    status_loading: 'Loading models…',
+    status_ready: 'Detecting…',
+    status_paused: 'Paused',
+    status_error: 'Camera denied',
+    status_noapi: 'Camera unavailable',
+    offline_msg: 'Camera access required',
+    offline_btn: 'Grant Access',
+    toggle_stop: 'STOP',
+    toggle_start: 'START',
+    lbl_clear: 'CLEAR',
+    lbl_space: 'SPACE',
+    lbl_speak: 'SPEAK',
+    lbl_sentence: 'SENTENCE',
+    lbl_log: 'DETECTION LOG',
+    lbl_guide: 'GESTURE GUIDE',
+    lbl_backspace: '⌫ Backspace',
+    voice_on: 'Voice: ON',
+    voice_off: 'Voice: OFF',
+    // Gesture translations
+    YES: 'YES', NO: 'NO', STOP: 'STOP', HELLO: 'HELLO',
+    OK: 'OK', PEACE: 'PEACE', WAIT: 'WAIT',
+    HELP: 'HELP', 'THANK YOU': 'THANK YOU', THAT: 'THAT', COME: 'COME',
+    guide: [
+      {sign:'👍',en:'YES'},{sign:'👎',en:'NO'},{sign:'✋',en:'STOP'},
+      {sign:'👋',en:'HELLO'},{sign:'👌',en:'OK'},{sign:'✌️',en:'PEACE'},
+      {sign:'✊',en:'WAIT'},{sign:'🙌',en:'HELP'},{sign:'🙏',en:'THANK YOU'},
+      {sign:'🫱',en:'THAT'},{sign:'🫂',en:'COME'},
+    ]
+  },
+  fil: {
+    status_loading: 'Naglo-load ng modelo…',
+    status_ready: 'Nakikilala…',
+    status_paused: 'Naka-pause',
+    status_error: 'Tinanggihan ang camera',
+    status_noapi: 'Hindi available ang camera',
+    offline_msg: 'Kailangan ang access sa camera',
+    offline_btn: 'Bigyan ng Access',
+    toggle_stop: 'TIGIL',
+    toggle_start: 'SIMULAN',
+    lbl_clear: 'BURAHIN',
+    lbl_space: 'ESPASYO',
+    lbl_speak: 'SALITAIN',
+    lbl_sentence: 'PANGUNGUSAP',
+    lbl_log: 'TALAAN',
+    lbl_guide: 'GABAY SA KILOS',
+    lbl_backspace: '⌫ Tanggalin',
+    voice_on: 'Boses: BUKAS',
+    voice_off: 'Boses: SARADO',
+    YES: 'OO', NO: 'HINDI', STOP: 'HINTO', HELLO: 'KAMUSTA',
+    OK: 'SIGE', PEACE: 'KAPAYAPAAN', WAIT: 'SANDALI',
+    HELP: 'TULONG', 'THANK YOU': 'SALAMAT', THAT: 'IYON', COME: 'HALIKA',
+    guide: [
+      {sign:'👍',en:'YES',fil:'OO'},{sign:'👎',en:'NO',fil:'HINDI'},
+      {sign:'✋',en:'STOP',fil:'HINTO'},{sign:'👋',en:'HELLO',fil:'KAMUSTA'},
+      {sign:'👌',en:'OK',fil:'SIGE'},{sign:'✌️',en:'PEACE',fil:'KAPAYAPAAN'},
+      {sign:'✊',en:'WAIT',fil:'SANDALI'},{sign:'🙌',en:'HELP',fil:'TULONG'},
+      {sign:'🙏',en:'THANK YOU',fil:'SALAMAT'},{sign:'🫱',en:'THAT',fil:'IYON'},
+      {sign:'🫂',en:'COME',fil:'HALIKA'},
+    ]
+  }
+};
+
+// Filipino translations for ASL letters context
+const ASL_FIL = {A:'A',B:'B',C:'C',D:'D',E:'E',F:'F',G:'G',H:'H',I:'I',
+  J:'J',K:'K',L:'L',M:'M',N:'N',O:'O',P:'P',Q:'Q',R:'R',S:'S',T:'T',
+  U:'U',V:'V',W:'W',X:'X',Y:'Y',Z:'Z'};
+
+// ═══════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════
+let lang = 'en';
+let isRunning = false;
+let autoSpeak = true;
+let sentence = '';
+let lastValue = '', lastAddedTime = 0;
+let smoothLabel='', smoothType='', smoothCount=0;
+let speaking = false;
+let toastTimer = null;
+let handLandmarker = null, poseLandmarker = null;
+let modelsReady = false;
+let animId = null;
+
+const SMOOTH_REQUIRED = 3;
+const DEBOUNCE_MS = 700;
+
+// ═══════════════════════════════════════════════════════
+// LANGUAGE
+// ═══════════════════════════════════════════════════════
+function setLang(l) {
+  lang = l;
+  document.getElementById('btnEN').classList.toggle('active', l==='en');
+  document.getElementById('btnFIL').classList.toggle('active', l==='fil');
+  applyLangUI();
+  renderGuide();
+}
+
+function t(key) { return T[lang][key] || T['en'][key] || key; }
+
+function translateValue(type, value) {
+  if (lang === 'en') return '';
+  if (type === 'asl') return `Titik: ${value}`;
+  return T.fil[value] || '';
+}
+
+function applyLangUI() {
+  document.getElementById('offlineMsg').textContent  = t('offline_msg');
+  document.getElementById('btnAccess').textContent   = t('offline_btn');
+  document.getElementById('toggleLabel').textContent = isRunning ? t('toggle_stop') : t('toggle_start');
+  document.getElementById('lblClear').textContent    = t('lbl_clear');
+  document.getElementById('lblSpace').textContent    = t('lbl_space');
+  document.getElementById('lblSpeak').textContent    = t('lbl_speak');
+  document.getElementById('lblSentence').textContent = t('lbl_sentence');
+  document.getElementById('lblLog').textContent      = t('lbl_log');
+  document.getElementById('lblGuide').textContent    = t('lbl_guide');
+  document.getElementById('lblBackspace').textContent= t('lbl_backspace');
+  document.getElementById('btnAutoSpeak').textContent= autoSpeak ? t('voice_on') : t('voice_off');
+}
+
+function renderGuide() {
+  const g = T[lang].guide || T.en.guide;
+  const grid = document.getElementById('guideGrid');
+  grid.innerHTML = g.map(item => `
+    <div class="g-item">
+      <span class="g-sign">${item.sign}</span>
+      <span>${item.en}</span>
+      ${lang==='fil' && item.fil ? `<span class="g-fil">${item.fil}</span>` : ''}
+    </div>
+  `).join('');
+}
+
+// ═══════════════════════════════════════════════════════
+// MEDIAPIPE INIT
+// ═══════════════════════════════════════════════════════
+const HAND_MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task';
+const POSE_MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task';
+
+async function loadModels() {
+  setStatus('loading', t('status_loading'));
+  try {
+    const { HandLandmarker, PoseLandmarker, FilesetResolver } = globalThis.vision_tasks_vision || window;
+    // Use the global from the CDN bundle
+    const vision = await FilesetResolver.forVisionTasks(
+      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+    );
+    handLandmarker = await HandLandmarker.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: HAND_MODEL, delegate: 'GPU' },
+      runningMode: 'VIDEO', numHands: 2,
+      minHandDetectionConfidence: 0.6,
+      minTrackingConfidence: 0.5
+    });
+    poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: POSE_MODEL, delegate: 'GPU' },
+      runningMode: 'VIDEO',
+      minPoseDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+    modelsReady = true;
+    console.log('Models loaded');
+    await startCamera();
+  } catch(e) {
+    console.error('Model load error:', e);
+    // Retry with CPU
+    try {
+      const { HandLandmarker, PoseLandmarker, FilesetResolver } = window;
+      const vision = await FilesetResolver.forVisionTasks(
+        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+      );
+      handLandmarker = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: { modelAssetPath: HAND_MODEL, delegate: 'CPU' },
+        runningMode: 'VIDEO', numHands: 2,
+        minHandDetectionConfidence: 0.6, minTrackingConfidence: 0.5
+      });
+      poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+        baseOptions: { modelAssetPath: POSE_MODEL, delegate: 'CPU' },
+        runningMode: 'VIDEO',
+        minPoseDetectionConfidence: 0.5, minTrackingConfidence: 0.5
+      });
+      modelsReady = true;
+      await startCamera();
+    } catch(e2) {
+      setStatus('error', 'Model load failed');
+      console.error(e2);
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// CAMERA
+// ═══════════════════════════════════════════════════════
+const video  = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const ctx    = canvas.getContext('2d');
+
+async function startCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    document.getElementById('statusTxt').textContent = t('status_noapi');
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video:{ width:{ideal:640}, height:{ideal:480}, facingMode:'user' },
+      audio:false
+    });
+    video.srcObject = stream;
+    await new Promise(r => video.onloadedmetadata = r);
+    video.play();
+    document.getElementById('offline').classList.add('hidden');
+    isRunning = true;
+    updateToggleUI();
+    setStatus('active', t('status_ready'));
+    document.getElementById('scanLine').classList.add('active');
+    requestAnimationFrame(detect);
+  } catch(e) {
+    document.getElementById('offline').classList.remove('hidden');
+    setStatus('error', t('status_error'));
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// DETECTION LOOP
+// ═══════════════════════════════════════════════════════
+let lastVideoTime = -1;
+
+function detect(ts) {
+  if (!isRunning || !modelsReady) { animId = requestAnimationFrame(detect); return; }
+  if (video.readyState < 2)      { animId = requestAnimationFrame(detect); return; }
+
+  // Sync canvas size
+  if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+    canvas.width  = video.videoWidth  || 640;
+    canvas.height = video.videoHeight || 480;
+  }
+
+  if (video.currentTime !== lastVideoTime) {
+    lastVideoTime = video.currentTime;
+
+    let handResult = null, poseResult = null;
+    try { handResult = handLandmarker.detectForVideo(video, ts); } catch(_){}
+    try { poseResult = poseLandmarker.detectForVideo(video, ts); } catch(_){}
+
+    // Draw skeleton
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawHands(handResult);
+    drawPose(poseResult);
+
+    // Classify
+    const handLMs = extractHandLMs(handResult);
+    const poseLMs = extractPoseLMs(poseResult);
+    classify(handLMs, poseLMs);
+  }
+
+  animId = requestAnimationFrame(detect);
+}
+
+// ═══════════════════════════════════════════════════════
+// LANDMARK EXTRACTION
+// ═══════════════════════════════════════════════════════
+function extractHandLMs(r) {
+  if (!r?.landmarks) return [];
+  return r.landmarks.map(hand => hand.map(p => [p.x, p.y, p.z]));
+}
+
+function extractPoseLMs(r) {
+  if (!r?.landmarks?.[0]) return null;
+  return r.landmarks[0].map(p => [p.x, p.y, p.z, p.visibility ?? 1]);
+}
+
+// ═══════════════════════════════════════════════════════
+// DRAWING
+// ═══════════════════════════════════════════════════════
+const HAND_CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [0,9],[9,10],[10,11],[11,12],
+  [0,13],[13,14],[14,15],[15,16],
+  [0,17],[17,18],[18,19],[19,20],
+  [5,9],[9,13],[13,17]
+];
+const POSE_CONNECTIONS = [
+  [11,12],[11,13],[13,15],[12,14],[14,16],
+  [11,23],[12,24],[23,24],[23,25],[24,26],[25,27],[26,28]
+];
+
+function drawHands(r) {
+  if (!r?.landmarks) return;
+  r.landmarks.forEach(hand => {
+    const W = canvas.width, H = canvas.height;
+    HAND_CONNECTIONS.forEach(([a,b]) => {
+      ctx.beginPath();
+      ctx.moveTo(hand[a].x*W, hand[a].y*H);
+      ctx.lineTo(hand[b].x*W, hand[b].y*H);
+      ctx.strokeStyle = 'rgba(0,255,200,0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    });
+    hand.forEach(p => {
+      ctx.beginPath();
+      ctx.arc(p.x*W, p.y*H, 3, 0, Math.PI*2);
+      ctx.fillStyle = '#00ffc8';
+      ctx.fill();
+    });
+  });
+}
+
+function drawPose(r) {
+  if (!r?.landmarks?.[0]) return;
+  const lm = r.landmarks[0];
+  const W = canvas.width, H = canvas.height;
+  POSE_CONNECTIONS.forEach(([a,b]) => {
+    if ((lm[a]?.visibility??0) < 0.4 || (lm[b]?.visibility??0) < 0.4) return;
+    ctx.beginPath();
+    ctx.moveTo(lm[a].x*W, lm[a].y*H);
+    ctx.lineTo(lm[b].x*W, lm[b].y*H);
+    ctx.strokeStyle = 'rgba(0,255,136,0.4)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// CLASSIFIERS
+// ═══════════════════════════════════════════════════════
+function fingerStates(lm) {
+  const thumb  = lm[4][0] < lm[3][0]-0.02 || lm[4][0] > lm[3][0]+0.02;
+  const index  = lm[8][1]  < lm[6][1];
+  const middle = lm[12][1] < lm[10][1];
+  const ring   = lm[16][1] < lm[14][1];
+  const pinky  = lm[20][1] < lm[18][1];
+  return [thumb,index,middle,ring,pinky];
+}
+
+function dist(lm,a,b){
+  return Math.hypot(lm[a][0]-lm[b][0],lm[a][1]-lm[b][1]);
+}
+
+// ── GESTURE ─────────────────────────────────────────
+function classifyGesture(lm) {
+  const [thumb,index,middle,ring,pinky] = fingerStates(lm);
+  const allClosed = !index&&!middle&&!ring&&!pinky;
+  const allOpen   = index&&middle&&ring&&pinky;
+
+  // STOP — open palm spread
+  if (allOpen && thumb && dist(lm,8,12)>0.06 && dist(lm,12,16)>0.06 && dist(lm,16,20)>0.06)
+    return ['STOP',0.90];
+  // YES — thumbs up
+  if (allClosed && lm[4][1] < lm[3][1] && lm[3][1] < lm[2][1])
+    return ['YES',0.88];
+  // NO — thumbs down
+  if (allClosed && lm[4][1] > lm[3][1] && lm[3][1] > lm[2][1])
+    return ['NO',0.88];
+  // PEACE
+  if (index&&middle&&!ring&&!pinky && dist(lm,8,12)>0.07)
+    return ['PEACE',0.85];
+  // OK — pinch
+  if (dist(lm,4,8)<0.05 && middle&&ring&&pinky)
+    return ['OK',0.85];
+  // WAIT — fist
+  if (allClosed && !thumb)
+    return ['WAIT',0.82];
+  // HELLO — open fingers together
+  if (allOpen && !thumb && dist(lm,8,12)<0.07 && dist(lm,12,16)<0.07)
+    return ['HELLO',0.78];
+  return [null,0];
+}
+
+// ── POSE ────────────────────────────────────────────
+function classifyPose(lm) {
+  const vis = i => lm[i]?.[3] ?? 0;
+  const px  = i => lm[i]?.[0] ?? 0;
+  const py  = i => lm[i]?.[1] ?? 0;
+
+  if (vis(11)<0.5||vis(12)<0.5||vis(15)<0.4||vis(16)<0.4) return [null,0];
+
+  const shoulderY = (py(11)+py(12))/2;
+  const cxS       = (px(11)+px(12))/2;
+  const hipY      = vis(23)>0.4 ? (py(23)+py(24))/2 : shoulderY+0.3;
+  const chestY    = (shoulderY+hipY)/2;
+  const lwY=py(15),rwY=py(16),lwX=px(15),rwX=px(16);
+
+  // HELP — both wrists above shoulders
+  if (lwY < shoulderY-0.15 && rwY < shoulderY-0.15) return ['HELP',0.92];
+  // THANK YOU — hands on chest
+  if (Math.abs(lwX-cxS)+Math.abs(lwY-chestY) < 0.12 &&
+      Math.abs(rwX-cxS)+Math.abs(rwY-chestY) < 0.12) return ['THANK YOU',0.88];
+  // NO — arms crossed
+  if (lwX > cxS+0.05 && rwX < cxS-0.05 &&
+      Math.abs(lwY-shoulderY)<0.20 && Math.abs(rwY-shoulderY)<0.20) return ['NO',0.85];
+  // THAT — point right
+  if (rwX > px(12)+0.20 && Math.abs(rwY-py(12))<0.12 && lwY > shoulderY) return ['THAT',0.82];
+  // COME — wrists centered
+  if (Math.abs(lwX-cxS)<0.15 && Math.abs(rwX-cxS)<0.15 &&
+      lwY > shoulderY-0.05 && rwY > shoulderY-0.05) return ['COME',0.75];
+  return [null,0];
+}
+
+// ── ASL ─────────────────────────────────────────────
+function classifyASL(lm) {
+  const [thumb,index,middle,ring,pinky] = fingerStates(lm);
+  const allClosed = !index&&!middle&&!ring&&!pinky;
+  const allOpen   = index&&middle&&ring&&pinky;
+  const d = (a,b) => dist(lm,a,b);
+  const ty = i => lm[i][1];
+  const tx = i => lm[i][0];
+
+  if (allOpen && thumb && d(8,12)>0.06) return ['B',0.82];
+  if (allClosed && lm[4][1]<lm[3][1] && d(4,8)>0.06) return ['A',0.80];
+  if (!index&&!middle&&!ring&&!pinky && d(4,8)<0.06 && d(8,12)<0.07 && d(12,16)<0.07 && d(16,20)<0.07) return ['O',0.80];
+  if (index&&!middle&&!ring&&!pinky && thumb && tx(4)<tx(3)-0.04) return ['L',0.85];
+  if (!index&&!middle&&!ring&&pinky && thumb && d(4,20)>0.25) return ['Y',0.82];
+  if (!index&&!middle&&!ring&&pinky && ty(20)<lm[18][1]) return ['I',0.83];
+  if (index&&middle&&!ring&&!pinky && d(8,12)>0.07) return ['V',0.82];
+  if (index&&middle&&!ring&&!pinky && d(8,12)<0.06 && ty(8)<lm[5][1]) return ['U',0.80];
+  if (index&&middle&&ring&&!pinky) return ['W',0.80];
+  if (allOpen && !thumb) return ['B',0.75];
+  if (index&&!middle&&!ring&&!pinky && ty(8)<lm[5][1]) return ['D',0.78];
+  if (index&&middle&&!ring&&!pinky && tx(8)>tx(12) && d(8,12)<0.05) return ['R',0.75];
+  if (middle&&ring&&pinky && d(4,8)<0.06) return ['F',0.77];
+  if (allClosed && !thumb) return ['S',0.78];
+  if (allClosed && d(4,6)<0.06) return ['T',0.74];
+  if (!index&&!middle&&!ring&&!pinky && allClosed && d(4,8)<0.07 && d(4,12)<0.08) return ['E',0.76];
+  if (!index&&!middle&&!ring&&!pinky && d(4,8)<0.12 && tx(4)<tx(8)) return ['C',0.72];
+  if (!index&&!middle&&!ring&&!pinky && d(4,8)<0.06 && d(4,12)<0.08 && d(4,16)<0.08) return ['M',0.70];
+  return [null,0];
+}
+
+// ── MAIN CLASSIFY ─────────────────────────────────
+function classify(handLMs, poseLMs) {
+  let type=null, value=null, conf=0;
+
+  if (poseLMs) {
+    const [pl, pc] = classifyPose(poseLMs);
+    if (pl && pc > 0.65) { type='pose'; value=pl; conf=pc; }
+  }
+
+  if (!value && handLMs.length > 0) {
+    for (const lm of handLMs) {
+      const [gl, gc] = classifyGesture(lm);
+      if (gl && gc > 0.70) { type='gesture'; value=gl; conf=gc; break; }
+    }
+  }
+
+  if (!value && handLMs.length > 0) {
+    for (const lm of handLMs) {
+      const [al, ac] = classifyASL(lm);
+      if (al && ac > 0.60) { type='asl'; value=al; conf=ac; break; }
+    }
+  }
+
+  if (!value) { smoothCount=0; return; }
+
+  const pct = Math.round(conf*100);
+  updateDetUI(type, value, pct);
+
+  // Smoothing
+  if (value===smoothLabel && type===smoothType) smoothCount++;
+  else { smoothLabel=value; smoothType=type; smoothCount=1; }
+  if (smoothCount < SMOOTH_REQUIRED) return;
+
+  // Debounce
+  const now = Date.now();
+  if (value !== lastValue || now-lastAddedTime > DEBOUNCE_MS || now-lastAddedTime > 2500) {
+    appendSentence(type, value);
+    lastValue=value; lastAddedTime=now;
+    addHistory(type, value, pct);
+    if (autoSpeak) setTimeout(()=>speakWord(value), 120);
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// UI UPDATES
+// ═══════════════════════════════════════════════════════
+function updateDetUI(type, value, pct) {
+  const el = document.getElementById('detValue');
+  el.textContent = type==='gesture'||type==='pose' ? value : value;
+  el.classList.remove('pop');
+  void el.offsetWidth;
+  el.classList.add('pop');
+  setTimeout(()=>el.classList.remove('pop'),200);
+
+  const badge = document.getElementById('detBadge');
+  badge.textContent = type.toUpperCase();
+  badge.className = `det-badge ${type}`;
+
+  document.getElementById('confFill').style.width = `${pct}%`;
+  document.getElementById('confNum').textContent  = `${pct}%`;
+
+  // Filipino translation hint
+  const tr = translateValue(type, value);
+  document.getElementById('detTranslation').textContent = tr;
+}
+
+function appendSentence(type, value) {
+  if (type==='asl') {
+    sentence += value;
+  } else {
+    if (sentence.length && sentence.slice(-1)!==' ') sentence += ' ';
+    sentence += value + ' ';
+  }
+  renderSentence();
+}
+
+function renderSentence() {
+  const el = document.getElementById('sentenceEl');
+  el.innerHTML = esc(sentence) + '<span class="cursor">_</span>';
+}
+
+function addHistory(type, value, pct) {
+  const time = new Date().toLocaleTimeString('en-US',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const fil  = type!=='asl' ? (T.fil[value]||'') : '';
+  const li   = document.createElement('li');
+  li.className = `h-item ${type}`;
+  li.innerHTML = `
+    <span class="h-time">${time}</span>
+    <span class="h-type">${type}</span>
+    <span class="h-val">${esc(value)}</span>
+    ${fil ? `<span class="h-fil">${esc(fil)}</span>` : ''}
+    <span style="color:var(--text3);font-size:9px">${pct}%</span>
+  `;
+  const list = document.getElementById('histList');
+  list.prepend(li);
+  while(list.children.length > 30) list.removeChild(list.lastChild);
+}
+
+function setStatus(state, msg) {
+  const dot = document.getElementById('dot');
+  dot.className = 'dot';
+  if (state==='active')   dot.classList.add('on');
+  if (state==='error')    dot.classList.add('err');
+  document.getElementById('statusTxt').textContent = msg;
+}
+
+// ═══════════════════════════════════════════════════════
+// CONTROLS
+// ═══════════════════════════════════════════════════════
+function toggleDetection() {
+  isRunning = !isRunning;
+  updateToggleUI();
+  if (isRunning) {
+    setStatus('active', t('status_ready'));
+    document.getElementById('scanLine').classList.add('active');
+    requestAnimationFrame(detect);
+  } else {
+    setStatus('idle', t('status_paused'));
+    document.getElementById('scanLine').classList.remove('active');
+  }
+}
+
+function updateToggleUI() {
+  const btn = document.getElementById('btnToggle');
+  const lbl = document.getElementById('toggleLabel');
+  const icon = btn.querySelector('.ctrl-icon');
+  if (isRunning) { icon.textContent='■'; lbl.textContent=t('toggle_stop'); btn.style.color=''; }
+  else           { icon.textContent='▶'; lbl.textContent=t('toggle_start'); btn.style.color='var(--green)'; }
+}
+
+function clearSentence() { sentence=''; lastValue=''; smoothCount=0; renderSentence(); }
+function addSpace()      { sentence+=' '; renderSentence(); }
+function backspace()     { sentence=sentence.trimEnd().slice(0,-1); renderSentence(); }
+function speakNow()      { if(sentence.trim()) speakWord(sentence.trim()); }
+
+function toggleAutoSpeak() {
+  autoSpeak = !autoSpeak;
+  const btn = document.getElementById('btnAutoSpeak');
+  btn.textContent = autoSpeak ? t('voice_on') : t('voice_off');
+  btn.classList.toggle('on', autoSpeak);
+}
+
+document.getElementById('btnAccess').onclick = startCamera;
+
+// ═══════════════════════════════════════════════════════
+// VOICE
+// ═══════════════════════════════════════════════════════
+function speakWord(text) {
+  if (!('speechSynthesis' in window) || speaking || !text) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate=0.95; u.pitch=1; u.volume=1;
+  // Use Filipino voice if available and lang is fil
+  if (lang==='fil') {
+    const voices = window.speechSynthesis.getVoices();
+    const filVoice = voices.find(v => v.lang.startsWith('fil') || v.lang.startsWith('tl'));
+    if (filVoice) u.voice = filVoice;
+  }
+  u.onstart = () => { speaking=true; showToast(text); };
+  u.onend = u.onerror = () => { speaking=false; };
+  window.speechSynthesis.speak(u);
+}
+
+function showToast(text) {
+  document.getElementById('toastTxt').textContent = text;
+  const t = document.getElementById('toast');
+  t.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>t.classList.remove('show'), 1800);
+}
+
+// ═══════════════════════════════════════════════════════
+// KEYBOARD
+// ═══════════════════════════════════════════════════════
+document.addEventListener('keydown', e => {
+  if (e.target !== document.body) return;
+  if (e.key===' ')        { e.preventDefault(); addSpace(); }
+  if (e.key==='Backspace'){ e.preventDefault(); backspace(); }
+  if (e.key==='Enter')    { speakNow(); }
+  if (e.key==='Escape')   { clearSentence(); }
+});
+
+// ═══════════════════════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════════════════════
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ═══════════════════════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════════════════════
+renderSentence();
+renderGuide();
+applyLangUI();
+
+// Wait for MediaPipe CDN to load
+window.addEventListener('load', () => {
+  setTimeout(loadModels, 500);
+});
+</script>
+</body>
+</html>
